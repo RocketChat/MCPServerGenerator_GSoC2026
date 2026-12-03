@@ -61,11 +61,17 @@ export function mapOpenApiSchemaToJsonSchema(
       jsonSchema.examples = [schemaAny.example, ...existing];
     }
 
-    if (typeof jsonSchema.exclusiveMinimum !== "number") {
-      delete jsonSchema.exclusiveMinimum;
-    }
-    if (typeof jsonSchema.exclusiveMaximum !== "number") {
-      delete jsonSchema.exclusiveMaximum;
+    for (const [exclusive, inclusive] of [
+      ["exclusiveMinimum", "minimum"],
+      ["exclusiveMaximum", "maximum"],
+    ] as const) {
+      const bound = jsonSchema[inclusive];
+      if (jsonSchema[exclusive] === true && typeof bound === "number") {
+        jsonSchema[exclusive] = bound;
+        delete jsonSchema[inclusive];
+      } else if (typeof jsonSchema[exclusive] !== "number") {
+        delete jsonSchema[exclusive];
+      }
     }
 
     if (schema.type === "object" && schema.properties) {
