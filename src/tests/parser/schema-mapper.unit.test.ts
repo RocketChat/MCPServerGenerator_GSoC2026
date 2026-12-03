@@ -140,7 +140,7 @@ describe("mapOpenApiSchemaToJsonSchema", () => {
     });
   });
 
-  it("copies numeric exclusive bounds and skips OpenAPI boolean exclusives", () => {
+  it("copies numeric exclusive bounds and drops boolean flags without bounds", () => {
     const numericResult = mapOpenApiSchemaToJsonSchema({
       type: "number",
       exclusiveMinimum: 1,
@@ -156,6 +156,36 @@ describe("mapOpenApiSchemaToJsonSchema", () => {
     } as OpenAPIV3.SchemaObject);
     assert.equal(booleanResult.exclusiveMinimum, undefined);
     assert.equal(booleanResult.exclusiveMaximum, undefined);
+  });
+
+  it("converts OpenAPI 3.0 exclusive bounds to numeric exclusive bounds", () => {
+    const result = mapOpenApiSchemaToJsonSchema({
+      type: "integer",
+      minimum: 0,
+      exclusiveMinimum: true,
+      maximum: 10,
+      exclusiveMaximum: true,
+    });
+    assert.deepStrictEqual(result, {
+      type: "integer",
+      exclusiveMinimum: 0,
+      exclusiveMaximum: 10,
+    });
+  });
+
+  it("keeps inclusive bounds when the OpenAPI 3.0 exclusive flags are false", () => {
+    const result = mapOpenApiSchemaToJsonSchema({
+      type: "integer",
+      minimum: 0,
+      exclusiveMinimum: false,
+      maximum: 10,
+      exclusiveMaximum: false,
+    });
+    assert.deepStrictEqual(result, {
+      type: "integer",
+      minimum: 0,
+      maximum: 10,
+    });
   });
 
   it("carries over examples", () => {
