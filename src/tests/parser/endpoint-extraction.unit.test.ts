@@ -670,6 +670,68 @@ describe("extractFullEndpoints", () => {
     assert.equal(props.partial, undefined);
   });
 
+  it("extracts a 2XX fallback schema and its examples", () => {
+    const spec = makeSpec({
+      "/data": {
+        get: {
+          operationId: "get-data",
+          responses: {
+            "204": { description: "No Content" },
+            "2XX": {
+              description: "Success",
+              content: {
+                "application/json": {
+                  schema: { type: "string" },
+                  example: "accepted",
+                },
+              },
+            },
+            "400": { description: "Bad Request" },
+          },
+        },
+      },
+    });
+
+    const [endpoint] = extractFullEndpoints(
+      spec,
+      "miscellaneous",
+      new Set(["get-data"]),
+    );
+
+    assert.deepStrictEqual(endpoint.responseSchema, { type: "string" });
+    assert.deepStrictEqual(endpoint.responseExamples, { default: "accepted" });
+    assert.deepStrictEqual(endpoint.errorResponses, {
+      "400": { description: "Bad Request" },
+    });
+  });
+
+  it("prefers an explicit success schema over the 2XX fallback", () => {
+    const spec = makeSpec({
+      "/data": {
+        get: {
+          operationId: "get-data",
+          responses: {
+            "2XX": {
+              description: "Generic success",
+              content: { "application/json": { schema: { type: "string" } } },
+            },
+            "206": {
+              description: "Partial Content",
+              content: { "application/json": { schema: { type: "boolean" } } },
+            },
+          },
+        },
+      },
+    });
+
+    const [endpoint] = extractFullEndpoints(
+      spec,
+      "miscellaneous",
+      new Set(["get-data"]),
+    );
+
+    assert.deepStrictEqual(endpoint.responseSchema, { type: "boolean" });
+  });
   it("extracts operation metadata, media examples, and error response schemas", () => {
     const spec = makeSpec({
       "/channels": {

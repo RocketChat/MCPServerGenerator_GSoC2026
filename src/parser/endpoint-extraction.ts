@@ -392,7 +392,8 @@ function extractSuccessResponse(
     .filter((code) => /^2\d{2}$/.test(code))
     .sort();
 
-  for (const code of successCodes) {
+  // OpenAPI gives explicit status codes precedence over the 2XX range.
+  for (const code of [...successCodes, "2XX"]) {
     const resp = responses[code];
     if (!resp || "$ref" in resp) continue;
 
