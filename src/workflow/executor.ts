@@ -49,6 +49,10 @@ export interface WorkflowClient {
 
 export interface SamplingMessage {
   prompt: string;
+  content: Array<
+    | { type: "text"; text: string }
+    | { type: "image"; data: string; mimeType: string }
+  >;
   systemPrompt?: string;
   maxTokens?: number;
 }

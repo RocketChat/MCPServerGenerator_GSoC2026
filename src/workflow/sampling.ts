@@ -1,6 +1,11 @@
 import type { SamplingStep, WorkflowStep } from "./types.js";
-import type { ExecutionState, WorkflowServer } from "./executor.js";
+import type {
+  ExecutionState,
+  SamplingMessage,
+  WorkflowServer,
+} from "./executor.js";
 import { resolveTemplate } from "./templates.js";
+import { fetchImageContent } from "./image-content.js";
 
 /** Shared heuristic, so runtime parsing and compose-time validation cannot disagree. */
 export function detectJsonIntent(step: {
@@ -66,15 +71,14 @@ export function extractJson(text: string): string | null {
 }
 
 function buildPrompt(config: SamplingStep, state: ExecutionState): string {
-  let prompt: string;
-  if (config.content && config.content.length > 0) {
-    prompt = config.content
+  let prompt = [
+    resolveTemplate(config.prompt || "", state.params, state.steps),
+    ...(config.content ?? [])
       .filter((c): c is { type: "text"; text: string } => c.type === "text")
-      .map((c) => resolveTemplate(c.text, state.params, state.steps))
-      .join("\n");
-  } else {
-    prompt = resolveTemplate(config.prompt || "", state.params, state.steps);
-  }
+      .map((c) => resolveTemplate(c.text, state.params, state.steps)),
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   if (config.responseSchema && Object.keys(config.responseSchema).length > 0) {
     const fields = Object.entries(config.responseSchema)
@@ -83,6 +87,22 @@ function buildPrompt(config: SamplingStep, state: ExecutionState): string {
     prompt += `\n\nRespond with a JSON object containing exactly these fields:\n${fields}`;
   }
   return prompt;
+}
+
+export async function buildSamplingContent(
+  config: SamplingStep,
+  state: ExecutionState,
+  imageLoader: typeof fetchImageContent = fetchImageContent,
+): Promise<{ prompt: string; content: SamplingMessage["content"] }> {
+  const prompt = buildPrompt(config, state);
+  const content: SamplingMessage["content"] = [{ type: "text", text: prompt }];
+  for (const item of config.content ?? []) {
+    if (item.type === "image") {
+      const imageUrl = resolveTemplate(item.url, state.params, state.steps);
+      content.push(await imageLoader(imageUrl));
+    }
+  }
+  return { prompt, content };
 }
 
 export async function executeSampling(
@@ -98,8 +118,11 @@ export async function executeSampling(
     ) ||
     detectJsonIntent(config);
 
+  const { prompt, content } = await buildSamplingContent(config, state);
+
   const response = await server.createMessage({
-    prompt: buildPrompt(config, state),
+    prompt,
+    content,
     systemPrompt: config.systemPrompt
       ? resolveTemplate(config.systemPrompt, state.params, state.steps)
       : undefined,

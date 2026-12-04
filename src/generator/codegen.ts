@@ -356,9 +356,7 @@ function makeWorkflowServer(mcp: McpServer): WorkflowServer {
   return {
     async createMessage(message) {
       const res = await mcp.server.createMessage({
-        messages: [
-          { role: "user", content: { type: "text", text: message.prompt } },
-        ],
+        messages: message.content.map((content) => ({ role: "user", content })),
         ...(message.systemPrompt ? { systemPrompt: message.systemPrompt } : {}),
         maxTokens: message.maxTokens ?? 1024,
       });

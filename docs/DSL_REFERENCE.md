@@ -148,28 +148,28 @@ STEP <id> : <type>
 
 ### 6.2 Step keyword reference
 
-| Keyword             | Applies to  | Value                       | Notes                                                                    |
-| ------------------- | ----------- | --------------------------- | ------------------------------------------------------------------------ |
-| `LABEL`             | all         | text                        | Human label                                                              |
-| `DEPENDS ON`        | all         | space-separated ids         | Explicit ordering (usually inferred)                                     |
-| `OPERATION`         | api_call    | operationId                 | The REST endpoint to call                                                |
-| `OUTPUT_PATH`       | api_call    | dot path                    | Extract a sub-field of the response                                      |
-| `FOR_EACH`          | api_call    | collection expression       | Iterate over items                                                       |
-| `AS`                | api_call    | identifier                  | Names the loop variable                                                  |
-| `MAP`               | api_call    | `path = value`              | Builds the request payload                                               |
-| `EXPRESSION`        | transform   | JS (inline/heredoc)         | The transform body                                                       |
-| `CONDITION`         | conditional | JS boolean (inline/heredoc) | The branch test                                                          |
-| `THEN` / `ELSE`     | conditional | step id                     | Branch targets                                                           |
-| `PROMPT`            | sampling    | text (inline/heredoc)       | The user prompt. Required for sampling steps                             |
-| `SYSTEM_PROMPT`     | sampling    | text (inline/heredoc)       | System instructions                                                      |
-| `CONTENT_TEXT`      | sampling    | text (inline/heredoc)       | Extra multimodal **text** part sent alongside the prompt. Repeatable     |
-| `CONTENT_IMAGE`     | sampling    | url                         | Multimodal **image** part (by URL) sent alongside the prompt. Repeatable |
-| `MAX_TOKENS`        | sampling    | integer                     | Output cap                                                               |
-| `RESPONSE_FORMAT`   | sampling    | token                       | e.g. `json` to force JSON parsing                                        |
-| `MESSAGE`           | elicitation | text (inline/heredoc)       | The question shown to the user                                           |
-| `SCHEMA`            | elicitation | JSON (inline/heredoc)       | Expected shape of the response                                           |
-| `ON_DECLINE`        | elicitation | `abort` or `skip_remaining` | What to do if user declines                                              |
-| `CONTINUE_ON_ERROR` | api_call    | (flag)                      | Don't fail if this step errors                                           |
+| Keyword             | Applies to  | Value                       | Notes                                                                |
+| ------------------- | ----------- | --------------------------- | -------------------------------------------------------------------- |
+| `LABEL`             | all         | text                        | Human label                                                          |
+| `DEPENDS ON`        | all         | space-separated ids         | Explicit ordering (usually inferred)                                 |
+| `OPERATION`         | api_call    | operationId                 | The REST endpoint to call                                            |
+| `OUTPUT_PATH`       | api_call    | dot path                    | Extract a sub-field of the response                                  |
+| `FOR_EACH`          | api_call    | collection expression       | Iterate over items                                                   |
+| `AS`                | api_call    | identifier                  | Names the loop variable                                              |
+| `MAP`               | api_call    | `path = value`              | Builds the request payload                                           |
+| `EXPRESSION`        | transform   | JS (inline/heredoc)         | The transform body                                                   |
+| `CONDITION`         | conditional | JS boolean (inline/heredoc) | The branch test                                                      |
+| `THEN` / `ELSE`     | conditional | step id                     | Branch targets                                                       |
+| `PROMPT`            | sampling    | text (inline/heredoc)       | The user prompt. Required for sampling steps                         |
+| `SYSTEM_PROMPT`     | sampling    | text (inline/heredoc)       | System instructions                                                  |
+| `CONTENT_TEXT`      | sampling    | text (inline/heredoc)       | Extra multimodal **text** part sent alongside the prompt. Repeatable |
+| `CONTENT_IMAGE`     | sampling    | HTTPS URL                   | Image sent to the model. Repeatable.                                 |
+| `MAX_TOKENS`        | sampling    | integer                     | Output cap                                                           |
+| `RESPONSE_FORMAT`   | sampling    | token                       | e.g. `json` to force JSON parsing                                    |
+| `MESSAGE`           | elicitation | text (inline/heredoc)       | The question shown to the user                                       |
+| `SCHEMA`            | elicitation | JSON (inline/heredoc)       | Expected shape of the response                                       |
+| `ON_DECLINE`        | elicitation | `abort` or `skip_remaining` | What to do if user declines                                          |
+| `CONTINUE_ON_ERROR` | api_call    | (flag)                      | Don't fail if this step errors                                       |
 
 ---
 
@@ -337,6 +337,8 @@ WORKFLOW announce
 
 A `sampling` step always needs a `PROMPT`. `CONTENT_TEXT` and `CONTENT_IMAGE` add
 extra multimodal parts (both repeatable) that are sent to the model alongside it.
+Images are fetched by the generated server at workflow runtime. Only public HTTPS
+hosts are allowed; redirects are rejected, and each image must be at most 5 MiB.
 
 ```
 PROJECT vision-bot
