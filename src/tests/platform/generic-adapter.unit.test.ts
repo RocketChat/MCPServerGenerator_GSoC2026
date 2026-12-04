@@ -437,6 +437,48 @@ describe("schemas come from the media type the client actually speaks", () => {
     assert.ok(endpoints[0].responseSchema);
   });
 
+  const typedReply = (type: "number" | "string") => ({
+    description: "Typed response",
+    content: { "application/json": { schema: { type } } },
+  });
+
+  for (const { name, responses, expected } of [
+    {
+      name: "skips a bodyless 200 and reads the schema on 201",
+      responses: { ...OK, "201": typedReply("string") },
+      expected: { type: "string" },
+    },
+    {
+      name: "prefers a typed 200 when 201 also has a schema",
+      responses: { "200": typedReply("number"), "201": typedReply("string") },
+      expected: { type: "number" },
+    },
+    {
+      name: "continues through other concrete success codes",
+      responses: {
+        "204": { description: "No content" },
+        "206": typedReply("string"),
+      },
+      expected: { type: "string" },
+    },
+    {
+      name: "does not use a typed error as a success schema",
+      responses: { ...OK, "400": typedReply("string") },
+      expected: undefined,
+    },
+  ]) {
+    it(name, async () => {
+      const adapter = await adapterFor(
+        spec({
+          paths: {
+            "/x": { get: { operationId: "x", tags: ["x"], responses } },
+          },
+        }),
+      );
+      const { endpoints } = await adapter.getFullEndpoints(["x"]);
+      assert.deepEqual(endpoints[0].responseSchema, expected);
+    });
+  }
   it("returns a serializable schema for a recursive $ref", async () => {
     // A dereferenced recursive $ref is a real cycle, and get_endpoint_schemas serializes it.
     const adapter = await adapterFor(

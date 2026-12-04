@@ -895,19 +895,26 @@ function extractResponseSchema(
   op: OpenAPIV3.OperationObject,
 ): RawSchema | undefined {
   const responses = op.responses ?? {};
-  const key =
-    ["200", "201", "202", "2XX", "2xx", "default"].find(
-      (k) => k in responses,
-    ) ?? Object.keys(responses).find((k) => /^2\d\d$/.test(k));
-  if (!key) return undefined;
+  const responseKeys = new Set([
+    "200",
+    "201",
+    "202",
+    "2XX",
+    "2xx",
+    "default",
+    ...Object.keys(responses).filter((key) => /^2\d\d$/.test(key)),
+  ]);
 
-  const response = responses[key];
-  if (!response || !("content" in response)) return undefined;
-  const content = (response as OpenAPIV3.ResponseObject).content;
-  if (!content) return undefined;
+  for (const key of responseKeys) {
+    const response = responses[key];
+    if (!response || !("content" in response) || !response.content) continue;
 
-  const mediaType = pickJsonMediaType(content);
-  return mediaType ? content[mediaType]?.schema : undefined;
+    const mediaType = pickJsonMediaType(response.content);
+    const schema = mediaType ? response.content[mediaType]?.schema : undefined;
+    if (schema) return schema;
+  }
+
+  return undefined;
 }
 
 function toJsonSchema(schema: RawSchema, maxDepth?: number): JSONSchema7 {
