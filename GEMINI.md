@@ -252,7 +252,7 @@ WORKFLOW cleanup_channels
       Risky (proceed with caution):
       {{steps.rank.risky.map(c => '  ⚠️ #' + c.name + ' — ' + c.concern).join('\n')}}
     >>>
-    SCHEMA {"type":"object","properties":{"scope":{"type":"string","enum":["safe-only","all","none"],"description":"Which channels to archive"},"notify":{"type":"boolean","description":"DM channel owners first"}},"required":["scope"]}
+    SCHEMA {"type":"object","properties":{"scope":{"type":"string","enum":["safe-only","all","none"],"description":"Which channels to archive"}},"required":["scope"]}
     ON_DECLINE abort
 
   STEP select_targets : transform
@@ -272,10 +272,15 @@ WORKFLOW cleanup_channels
     LABEL Post Archive Notice
     DEPENDS ON select_targets
     OPERATION post-api-v1-chat_sendMessage
-    FOR_EACH {{steps.select_targets}}
+    FOR_EACH {{steps.notice_targets}}
     AS target
     MAP message.rid = {{target._id}}
     MAP message.msg = 📦 This channel is being archived due to {{params.days_inactive}}+ days of inactivity. Contact a workspace admin to restore it.
+
+  STEP notice_targets : transform
+    LABEL Choose Channels to Notify
+    DEPENDS ON select_targets
+    EXPRESSION params.notify_owners ? steps.select_targets : []
 
   STEP archive_channels : api_call
     LABEL Archive Channels
@@ -328,10 +333,16 @@ WORKFLOW review_flagged_content
 
   STEP delete_msg : api_call
     LABEL Delete Flagged Message
-    DEPENDS ON confirm_action
+    DEPENDS ON should_delete
     OPERATION post-api-v1-chat_delete
     MAP roomId = {{params.room_id}}
     MAP msgId = {{params.message_id}}
+
+  STEP should_delete : conditional
+    LABEL Check Deletion Choice
+    DEPENDS ON confirm_action
+    CONDITION steps.confirm_action.delete === true
+    THEN delete_msg
 
   STEP dm_poster : api_call
     LABEL Notify Poster
