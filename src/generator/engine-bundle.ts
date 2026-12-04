@@ -13,6 +13,7 @@ export const ENGINE_MODULES = [
   "templates.ts",
   "api-call.ts",
   "sampling.ts",
+  "image-content.ts",
   "executor.ts",
 ] as const;
 
@@ -21,6 +22,7 @@ export * from "./expression-security.js";
 export * from "./templates.js";
 export * from "./api-call.js";
 export * from "./sampling.js";
+export * from "./image-content.js";
 export * from "./executor.js";
 `;
 

@@ -23,6 +23,11 @@ Three kinds of LLM-authored strings are evaluated as JavaScript:
 
 Everything else (operationIds, MAP literals, prompts without templates) is inert data.
 
+Sampling image URLs are fetched by the generated server. Image fetches require HTTPS,
+resolve only to public IP addresses, pin the resolved address, reject redirects, allow
+only PNG/JPEG/WebP/GIF content types, and cap each response at 5 MiB with a 10-second
+timeout. The URL should still be treated as untrusted input.
+
 ---
 
 ## 2. Defense in Depth
