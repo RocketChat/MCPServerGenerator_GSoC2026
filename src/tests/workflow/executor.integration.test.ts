@@ -161,6 +161,60 @@ describe("runWorkflow", () => {
     assert.equal(result.stepResults.double, 20);
   });
 
+  it("does not run a destructive step when elicitation explicitly rejects it", async () => {
+    const { client, calls } = makeClient(() => ({ ok: true }));
+    const server: WorkflowServer = {
+      ...silentServer,
+      async elicitInput() {
+        return { action: "accept", content: { delete: false } };
+      },
+    };
+
+    const result = await runWorkflow(
+      workflow([
+        {
+          id: "confirm",
+          label: "Confirm deletion",
+          config: {
+            type: "elicitation",
+            message: "Delete this message?",
+            requestedSchema: {
+              type: "object",
+              properties: { delete: { type: "boolean" } },
+            },
+          },
+        },
+        {
+          id: "should_delete",
+          label: "Check deletion choice",
+          dependsOn: ["confirm"],
+          config: {
+            type: "conditional",
+            condition: "steps.confirm.delete === true",
+            thenStep: "delete",
+          },
+        },
+        {
+          id: "delete",
+          label: "Delete message",
+          dependsOn: ["should_delete"],
+          config: {
+            type: "api_call",
+            operationId: "chat.postMessage",
+            inputMapping: {},
+          },
+        },
+      ]),
+      {},
+      options(client, server),
+    );
+
+    assert.equal(result.status, "success");
+    assert.equal(result.stepResults.should_delete, false);
+    assert.equal(result.stepResults.delete, null);
+    assert.equal(calls.length, 0);
+  });
+
   it("skips the not-taken conditional branch", async () => {
     const { client } = makeClient(() => ({}));
     const def = workflow([
