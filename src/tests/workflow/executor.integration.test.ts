@@ -251,6 +251,97 @@ describe("runWorkflow", () => {
     assert.deepEqual(result.stepResults.sum, { summary: "done" });
   });
 
+  it("fails a JSON sampling step when the model response is invalid", async () => {
+    const server: WorkflowServer = {
+      async createMessage() {
+        return { content: { type: "text", text: "I could not format this." } };
+      },
+    };
+    const { client } = makeClient(() => ({}));
+    const result = await runWorkflow(
+      workflow([
+        {
+          id: "classify",
+          label: "Classify",
+          config: {
+            type: "sampling",
+            prompt: "Return JSON",
+            responseFormat: "json",
+          },
+        },
+      ]),
+      {},
+      { client, server, endpoints },
+    );
+
+    assert.equal(result.status, "error");
+    assert.match(result.error ?? "", /classify.*invalid JSON/);
+  });
+
+  it("validates inferred JSON fields and their types", async () => {
+    const server: WorkflowServer = {
+      async createMessage() {
+        return {
+          content: {
+            type: "text",
+            text: '{"summary":42,"items":[]}',
+          },
+        };
+      },
+    };
+    const { client } = makeClient(() => ({}));
+    const result = await runWorkflow(
+      workflow([
+        {
+          id: "classify",
+          label: "Classify",
+          config: {
+            type: "sampling",
+            prompt: "Return JSON",
+            responseFormat: "json",
+            responseSchema: { summary: "string", items: "array" },
+          },
+        },
+      ]),
+      {},
+      { client, server, endpoints },
+    );
+
+    assert.equal(result.status, "error");
+    assert.match(
+      result.error ?? "",
+      /field "summary" as number; expected string/,
+    );
+  });
+
+  it("fails when JSON omits an inferred response field", async () => {
+    const server: WorkflowServer = {
+      async createMessage() {
+        return { content: { type: "text", text: '{"summary":"done"}' } };
+      },
+    };
+    const { client } = makeClient(() => ({}));
+    const result = await runWorkflow(
+      workflow([
+        {
+          id: "classify",
+          label: "Classify",
+          config: {
+            type: "sampling",
+            prompt: "Return JSON",
+            responseFormat: "json",
+            responseSchema: { summary: "string", approved: "boolean" },
+          },
+        },
+      ]),
+      {},
+      { client, server, endpoints },
+    );
+
+    assert.equal(result.status, "error");
+    assert.match(result.error ?? "", /without required field "approved"/);
+  });
+
   it("aborts on declined elicitation", async () => {
     const server: WorkflowServer = {
       async createMessage() {

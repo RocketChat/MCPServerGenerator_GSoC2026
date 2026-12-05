@@ -65,6 +65,51 @@ export function extractJson(text: string): string | null {
   return null;
 }
 
+function parseJsonResponse(text: string, step: WorkflowStep): unknown {
+  let result: unknown;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    const extracted = extractJson(text);
+    if (extracted === null) {
+      throw new Error(
+        `Sampling step "${step.id}" requested JSON, but the model returned invalid JSON.`,
+      );
+    }
+    result = JSON.parse(extracted);
+  }
+
+  const config = step.config as SamplingStep;
+  const expectedFields = config.responseSchema ?? {};
+  if (Object.keys(expectedFields).length === 0) return result;
+  if (result === null || typeof result !== "object" || Array.isArray(result)) {
+    throw new Error(
+      `Sampling step "${step.id}" expected a JSON object with fields: ${Object.keys(expectedFields).join(", ")}.`,
+    );
+  }
+
+  for (const [field, expectedType] of Object.entries(expectedFields)) {
+    if (!Object.prototype.hasOwnProperty.call(result, field)) {
+      throw new Error(
+        `Sampling step "${step.id}" returned JSON without required field "${field}".`,
+      );
+    }
+    const value = (result as Record<string, unknown>)[field];
+    const matches =
+      expectedType === "array"
+        ? Array.isArray(value)
+        : expectedType === "object"
+          ? value !== null && typeof value === "object" && !Array.isArray(value)
+          : typeof value === expectedType;
+    if (!matches) {
+      throw new Error(
+        `Sampling step "${step.id}" returned field "${field}" as ${Array.isArray(value) ? "array" : value === null ? "null" : typeof value}; expected ${expectedType}.`,
+      );
+    }
+  }
+  return result;
+}
+
 function buildPrompt(config: SamplingStep, state: ExecutionState): string {
   let prompt: string;
   if (config.content && config.content.length > 0) {
@@ -109,12 +154,7 @@ export async function executeSampling(
   const text = response.content?.text ?? "";
   let result: unknown = text;
   if (jsonMode) {
-    try {
-      result = JSON.parse(text);
-    } catch {
-      const extracted = extractJson(text);
-      if (extracted !== null) result = JSON.parse(extracted);
-    }
+    result = parseJsonResponse(text, step);
   }
 
   state.steps[step.id] = result;
