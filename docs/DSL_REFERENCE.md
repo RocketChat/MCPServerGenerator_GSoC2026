@@ -165,7 +165,7 @@ STEP <id> : <type>
 | `CONTENT_TEXT`      | sampling    | text (inline/heredoc)       | Extra multimodal **text** part sent alongside the prompt. Repeatable     |
 | `CONTENT_IMAGE`     | sampling    | url                         | Multimodal **image** part (by URL) sent alongside the prompt. Repeatable |
 | `MAX_TOKENS`        | sampling    | integer                     | Output cap                                                               |
-| `RESPONSE_FORMAT`   | sampling    | token                       | e.g. `json` to force JSON parsing                                        |
+| `RESPONSE_FORMAT`   | sampling    | token                       | `json` parses the model output and fails the step if it is invalid       |
 | `MESSAGE`           | elicitation | text (inline/heredoc)       | The question shown to the user                                           |
 | `SCHEMA`            | elicitation | JSON (inline/heredoc)       | Expected shape of the response                                           |
 | `ON_DECLINE`        | elicitation | `abort` or `skip_remaining` | What to do if user declines                                              |
