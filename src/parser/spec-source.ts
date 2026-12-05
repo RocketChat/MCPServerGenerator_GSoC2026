@@ -29,8 +29,13 @@ const LEGACY_CACHE_DIR = join(
 );
 const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+interface CachedSpec {
+  api: OpenAPIV3.Document;
+  cachedAtMs: number;
+}
+
 export class OpenApiSpecSource implements SpecSource {
-  private specCache = new Map<Domain, OpenAPIV3.Document>();
+  private specCache = new Map<Domain, CachedSpec>();
   private cacheDir: string;
   private cacheTtlMs: number;
   private fallbackCacheDirs: string[];
@@ -41,15 +46,15 @@ export class OpenApiSpecSource implements SpecSource {
     this.fallbackCacheDirs = options.fallbackCacheDirs ?? [LEGACY_CACHE_DIR];
   }
 
-  // Cache order: memory, fresh disk, network, stale disk.
+  // Cache order: fresh memory, fresh disk, network, stale memory or disk.
   async getSpec(domain: Domain): Promise<OpenAPIV3.Document> {
     const memCached = this.specCache.get(domain);
-    if (memCached) return memCached;
+    if (memCached && this.isFresh(memCached.cachedAtMs)) return memCached.api;
 
     const diskCached = this.readDiskCache(domain);
     if (diskCached) {
       this.specCache.set(domain, diskCached);
-      return diskCached;
+      return diskCached.api;
     }
 
     const url = this.getSpecUrl(domain);
@@ -58,11 +63,9 @@ export class OpenApiSpecSource implements SpecSource {
       // Shared fetch layer, so each attempt is abortable and transient failures retry.
       api = (await dereferenceSpec(url)) as OpenAPIV3.Document;
     } catch (err) {
-      const stale = this.readStaleDiskCache(domain);
-      if (stale) {
-        this.specCache.set(domain, stale);
-        return stale;
-      }
+      // Do not renew the TTL when serving an offline fallback.
+      const stale = memCached?.api ?? this.readStaleDiskCache(domain);
+      if (stale) return stale;
 
       const msg = err instanceof Error ? err.message : String(err);
       throw new ParserError(
@@ -73,7 +76,7 @@ export class OpenApiSpecSource implements SpecSource {
         { cause: err },
       );
     }
-    this.specCache.set(domain, api);
+    this.specCache.set(domain, { api, cachedAtMs: Date.now() });
     this.writeDiskCache(domain, api);
     return api;
   }
@@ -82,15 +85,20 @@ export class OpenApiSpecSource implements SpecSource {
     return `${SPEC_BASE_URL}/${domain}.yaml`;
   }
 
-  private readDiskCache(domain: Domain): OpenAPIV3.Document | null {
+  private isFresh(cachedAtMs: number): boolean {
+    return Date.now() - cachedAtMs <= this.cacheTtlMs;
+  }
+
+  private readDiskCache(domain: Domain): CachedSpec | null {
     try {
       const cachePath = join(this.cacheDir, `${domain}.json`);
       if (!existsSync(cachePath)) return null;
 
-      const age = Date.now() - statSync(cachePath).mtimeMs;
-      if (age > this.cacheTtlMs) return null;
+      const cachedAtMs = statSync(cachePath).mtimeMs;
+      if (!this.isFresh(cachedAtMs)) return null;
 
-      return this.readCacheFile(cachePath);
+      const api = this.readCacheFile(cachePath);
+      return api ? { api, cachedAtMs } : null;
     } catch {
       return null;
     }
