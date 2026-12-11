@@ -187,4 +187,64 @@ describe("OpenApiSpecSource", () => {
       rmSync(cacheDir, { recursive: true, force: true });
     }
   });
+
+  it("replaces a fresh cache entry that has JSON but no OpenAPI document", async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), "rc-mcp-gen-source-"));
+    const networkSpec = makeSpec("from the network");
+    writeFileSync(join(cacheDir, "authentication.json"), "{}");
+
+    try {
+      await withPatchedDereference(
+        async () => networkSpec,
+        async () => {
+          const source = new OpenApiSpecSource({
+            cacheDir,
+            fallbackCacheDirs: [],
+          });
+          assert.deepStrictEqual(
+            await source.getSpec("authentication"),
+            networkSpec,
+          );
+        },
+      );
+    } finally {
+      rmSync(cacheDir, { recursive: true, force: true });
+    }
+  });
+
+  it("skips an invalid primary cache and uses a valid stale fallback", async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), "rc-mcp-gen-source-"));
+    const fallbackDir = mkdtempSync(join(tmpdir(), "rc-mcp-gen-fallback-"));
+    const staleSpec = makeSpec("from valid fallback");
+    writeFileSync(
+      join(cacheDir, "authentication.json"),
+      JSON.stringify({ ...staleSpec, paths: [] }),
+    );
+    writeFileSync(
+      join(fallbackDir, "authentication.json"),
+      JSON.stringify(staleSpec),
+    );
+
+    try {
+      await withPatchedDereference(
+        async () => {
+          throw new Error("network unavailable");
+        },
+        async () => {
+          const source = new OpenApiSpecSource({
+            cacheDir,
+            cacheTtlMs: -1,
+            fallbackCacheDirs: [fallbackDir],
+          });
+          assert.deepStrictEqual(
+            await source.getSpec("authentication"),
+            staleSpec,
+          );
+        },
+      );
+    } finally {
+      rmSync(cacheDir, { recursive: true, force: true });
+      rmSync(fallbackDir, { recursive: true, force: true });
+    }
+  });
 });

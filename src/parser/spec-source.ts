@@ -121,7 +121,32 @@ export class OpenApiSpecSource implements SpecSource {
 
   private readCacheFile(cachePath: string): OpenAPIV3.Document | null {
     try {
-      return JSON.parse(readFileSync(cachePath, "utf-8")) as OpenAPIV3.Document;
+      const api = JSON.parse(
+        readFileSync(cachePath, "utf-8"),
+      ) as Partial<OpenAPIV3.Document> | null;
+      if (
+        !api ||
+        typeof api.openapi !== "string" ||
+        !api.openapi.startsWith("3.") ||
+        !api.info ||
+        typeof api.info.title !== "string" ||
+        typeof api.info.version !== "string"
+      ) {
+        return null;
+      }
+      if (api.paths === undefined) {
+        return api.openapi.startsWith("3.0.")
+          ? null
+          : (api as OpenAPIV3.Document);
+      }
+      if (
+        !api.paths ||
+        typeof api.paths !== "object" ||
+        Array.isArray(api.paths)
+      ) {
+        return null;
+      }
+      return api as OpenAPIV3.Document;
     } catch {
       return null;
     }
