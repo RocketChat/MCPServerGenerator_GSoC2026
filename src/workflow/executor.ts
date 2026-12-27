@@ -326,6 +326,13 @@ export async function runWorkflow(
     conditionalSkips: {},
   };
 
+  const abortedResult = (): WorkflowResult => ({
+    status: "aborted",
+    completedSteps: state.completed,
+    stepResults: state.steps,
+    error: `Workflow "${workflow.name}" was aborted.`,
+  });
+
   const runStep = async (
     step: WorkflowStep,
   ): Promise<WorkflowResult | null> => {
@@ -337,6 +344,7 @@ export async function runWorkflow(
           options.client,
           options.endpoints,
           maxForEach,
+          options.signal,
         );
         return null;
       case "sampling":
@@ -366,14 +374,7 @@ export async function runWorkflow(
             `(${state.completed.length}/${workflow.steps.length} steps done).`,
         );
       }
-      if (options.signal?.aborted) {
-        return {
-          status: "aborted",
-          completedSteps: state.completed,
-          stepResults: state.steps,
-          error: `Workflow "${workflow.name}" was aborted.`,
-        };
-      }
+      if (options.signal?.aborted) return abortedResult();
       if (state.skipStep && !remaining.has(state.skipStep)) {
         state.skipStep = null;
       }
@@ -411,6 +412,8 @@ export async function runWorkflow(
         if (outcome.status === "fulfilled") {
           if (outcome.value) return outcome.value;
         } else {
+          // A step cut short by cancellation is an abort, not a failure.
+          if (options.signal?.aborted) return abortedResult();
           const msg =
             outcome.reason instanceof Error
               ? outcome.reason.message

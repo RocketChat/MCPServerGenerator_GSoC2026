@@ -241,3 +241,35 @@ describe("forEach failure policy", () => {
     assert.equal((result.stepResults.archive as unknown[]).length, 2);
   });
 });
+
+describe("forEach cancellation", () => {
+  it("starts no further batches once the signal is aborted", async () => {
+    const controller = new AbortController();
+    const { client, calls } = makeClient((call) => {
+      controller.abort();
+      return ok({ archived: call.body?.roomId });
+    });
+    const result = await runWorkflow(
+      workflow([
+        {
+          id: "archive",
+          label: "Archive each room",
+          config: {
+            type: "api_call",
+            operationId: "channels.archive",
+            inputMapping: { roomId: "{{room}}" },
+            forEach: "params.rooms",
+            as: "room",
+          },
+        },
+      ]),
+      { rooms: Array.from({ length: 12 }, (_, i) => `r${i}`) },
+      { ...options(client), signal: controller.signal },
+    );
+
+    // Requests run five at a time, so only the batch already in flight goes out.
+    assert.equal(calls.length, 5);
+    assert.equal(result.status, "aborted");
+    assert.ok(!result.completedSteps.includes("archive"));
+  });
+});

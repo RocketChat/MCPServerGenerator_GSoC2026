@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { generateFromDsl } from "../../generator/pipeline.js";
 import type { GeneratedFile } from "../../generator/types.js";
 
@@ -136,5 +137,46 @@ describe("generated project quality gates", () => {
         `Generated tests failed:\n${e.stdout ?? ""}\n${e.stderr ?? ""}`,
       );
     }
+  });
+
+  it("stops before posting when the client cancels the tool call", async () => {
+    const toolFile = files.find((f) =>
+      /^src\/tools\/triage.and.report\.ts$/.test(f.path),
+    );
+    assert.ok(toolFile, "generator emitted the workflow's tool file");
+    const { createHandler } = await import(
+      pathToFileURL(join(outDir, toolFile.path)).href
+    );
+
+    const controller = new AbortController();
+    const requested: string[] = [];
+    const handler = createHandler({
+      client: {
+        async request(method: string, path: string) {
+          requested.push(`${method} ${path.split("?")[0]}`);
+          return { ok: true, status: 200, data: { messages: [{ _id: "m1" }] } };
+        },
+      },
+      server: {
+        // The user cancels while the model is still writing the summary.
+        async createMessage() {
+          controller.abort();
+          return { content: { type: "text", text: '{"summary":"done"}' } };
+        },
+        async elicitInput() {
+          return { action: "accept", content: { approved: true } };
+        },
+      },
+      endpoints: Object.fromEntries(endpoints.map((e) => [e.operationId, e])),
+    });
+
+    // The MCP SDK passes the request's cancellation signal as the second argument.
+    const result = await handler(
+      { roomId: "r1", dryRun: false },
+      { signal: controller.signal },
+    );
+
+    assert.deepEqual(requested, ["GET /api/v1/channels.history"]);
+    assert.equal(JSON.parse(result.content[0].text).status, "aborted");
   });
 });

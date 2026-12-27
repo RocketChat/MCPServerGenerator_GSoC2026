@@ -197,6 +197,7 @@ export async function executeApiCall(
   client: WorkflowClient,
   endpoints: Record<string, EndpointInfo>,
   maxForEachIterations: number,
+  signal?: AbortSignal,
 ): Promise<void> {
   const config = step.config as ApiCallStep;
 
@@ -225,6 +226,7 @@ export async function executeApiCall(
     const results: unknown[] = new Array(collection.length).fill(null);
     const failures: Array<{ index: number; error: string }> = [];
     for (let i = 0; i < collection.length; i += DEFAULT_FOREACH_CONCURRENCY) {
+      signal?.throwIfAborted();
       const slice = collection.slice(i, i + DEFAULT_FOREACH_CONCURRENCY);
       const settled = await Promise.allSettled(
         slice.map((item) => {
