@@ -12,7 +12,6 @@ export const VALID_DOMAINS = [
   "statistics",
   "notifications",
   "content-management",
-  "marketplace-apps",
   "miscellaneous",
 ] as const;
 
