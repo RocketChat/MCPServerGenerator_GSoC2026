@@ -77,8 +77,15 @@ export interface ToolContext {
 }
 
 export function createHandler(ctx: ToolContext) {
-  return async (args: Record<string, unknown>) => {
-    const result = await runWorkflow(workflow, args, ctx);
+  return async (
+    args: Record<string, unknown>,
+    extra?: { signal?: AbortSignal },
+  ) => {
+    // The SDK aborts this signal when the client cancels the call.
+    const result = await runWorkflow(workflow, args, {
+      ...ctx,
+      signal: extra?.signal,
+    });
     return {
       content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
       ...(result.status === "error" ? { isError: true } : {}),
